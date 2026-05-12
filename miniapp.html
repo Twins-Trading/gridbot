@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>TwinsTrading Bot</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Unbounded:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:       #0a0e14;
+    --card:     #111720;
+    --border:   #1e2d3d;
+    --accent:   #00e5a0;
+    --blue:     #3d9eff;
+    --red:      #ff4757;
+    --yellow:   #ffd32a;
+    --text:     #dce8f5;
+    --muted:    #4a6480;
+    --green:    #00e5a0;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+    padding-bottom: 90px;
+  }
+
+  /* ── NOISE TEXTURE ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 0; opacity: .4;
+  }
+
+  .wrap { position: relative; z-index: 1; padding: 0 16px; }
+
+  /* ── HEADER ── */
+  .header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 20px 16px 12px;
+    position: relative; z-index: 1;
+  }
+  .header-logo {
+    font-family: 'Unbounded', sans-serif;
+    font-size: .9rem; font-weight: 800;
+    letter-spacing: -.5px;
+  }
+  .header-logo .red { color: var(--red); }
+  .header-logo span { color: var(--accent); }
+  .live-badge {
+    display: flex; align-items: center; gap: 6px;
+    background: rgba(0,229,160,.08);
+    border: 1px solid rgba(0,229,160,.2);
+    border-radius: 100px; padding: 5px 12px;
+    font-size: .65rem; color: var(--accent);
+  }
+  .live-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--accent);
+    animation: blink 1.4s ease-in-out infinite;
+  }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.2} }
+
+  /* ── BALANCE CARD ── */
+  .balance-card {
+    background: linear-gradient(135deg, #0d1e2e 0%, #0a1520 100%);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 24px 20px 20px;
+    margin-bottom: 16px;
+    position: relative; overflow: hidden;
+  }
+  .balance-card::after {
+    content: '';
+    position: absolute; top: -40px; right: -40px;
+    width: 150px; height: 150px;
+    background: radial-gradient(circle, rgba(0,229,160,.08) 0%, transparent 70%);
+    border-radius: 50%;
+  }
+  .bal-label { font-size: .6rem; letter-spacing: .15em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+  .bal-amount {
+    font-family: 'Unbounded', sans-serif;
+    font-size: 2.2rem; font-weight: 800;
+    letter-spacing: -2px; line-height: 1;
+    color: #fff;
+  }
+  .bal-amount span { font-size: 1rem; color: var(--muted); font-weight: 400; margin-left: 6px; }
+  .bal-row {
+    display: grid; grid-template-columns: 1fr 1fr 1fr;
+    gap: 10px; margin-top: 20px;
+  }
+  .bal-item {
+    background: rgba(255,255,255,.04);
+    border-radius: 12px; padding: 12px 10px;
+    text-align: center;
+  }
+  .bal-item-val {
+    font-family: 'Unbounded', sans-serif;
+    font-size: .85rem; font-weight: 600;
+    color: var(--accent); margin-bottom: 4px;
+  }
+  .bal-item-val.red { color: var(--red); }
+  .bal-item-val.blue { color: var(--blue); }
+  .bal-item-label { font-size: .55rem; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+
+  /* ── TABS ── */
+  .tabs {
+    display: flex; gap: 6px;
+    margin-bottom: 16px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px; padding: 5px;
+  }
+  .tab {
+    flex: 1; text-align: center;
+    padding: 10px 0; border-radius: 10px;
+    font-size: .7rem; letter-spacing: .05em;
+    color: var(--muted); cursor: pointer;
+    transition: all .2s;
+  }
+  .tab.active {
+    background: var(--accent);
+    color: #000; font-weight: 700;
+  }
+
+  /* ── SECTION ── */
+  .section { display: none; }
+  .section.active { display: block; }
+
+  /* ── BOT CARD ── */
+  .bot-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px; padding: 16px;
+    margin-bottom: 12px;
+  }
+  .bot-card-top {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  .bot-info { display: flex; align-items: center; gap: 12px; }
+  .bot-icon {
+    width: 42px; height: 42px; border-radius: 12px;
+    background: linear-gradient(135deg, #0d3d2a, #0a2d40);
+    border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.2rem;
+  }
+  .bot-name { font-family: 'Unbounded', sans-serif; font-size: .85rem; font-weight: 600; }
+  .bot-pair { font-size: .65rem; color: var(--muted); margin-top: 2px; }
+  .status-chip {
+    padding: 4px 10px; border-radius: 100px;
+    font-size: .6rem; font-weight: 700; letter-spacing: .05em;
+    text-transform: uppercase;
+  }
+  .status-chip.running { background: rgba(0,229,160,.1); color: var(--accent); border: 1px solid rgba(0,229,160,.25); }
+  .status-chip.stopped { background: rgba(255,71,87,.1); color: var(--red); border: 1px solid rgba(255,71,87,.25); }
+  .status-chip.waiting { background: rgba(255,211,42,.1); color: var(--yellow); border: 1px solid rgba(255,211,42,.25); }
+
+  /* ── GRID VIS ── */
+  .grid-vis {
+    background: rgba(0,0,0,.3); border-radius: 10px;
+    height: 56px; position: relative; overflow: hidden;
+    margin-bottom: 14px; border: 1px solid var(--border);
+  }
+  .gv-fill {
+    position: absolute; bottom: 0; left: 0;
+    height: 100%; background: linear-gradient(90deg, rgba(0,229,160,.06), rgba(0,229,160,.15));
+    transition: width .8s cubic-bezier(.4,0,.2,1);
+  }
+  .gv-cursor {
+    position: absolute; top: 0; bottom: 0; width: 2px;
+    background: var(--accent); box-shadow: 0 0 8px var(--accent);
+    transition: left .8s cubic-bezier(.4,0,.2,1);
+  }
+  .gv-labels {
+    position: absolute; bottom: 4px; left: 8px; right: 8px;
+    display: flex; justify-content: space-between;
+    font-size: .55rem; color: var(--muted);
+  }
+  .gv-price {
+    position: absolute; top: 6px;
+    transform: translateX(-50%);
+    font-size: .6rem; color: var(--accent);
+    background: rgba(0,0,0,.6); padding: 2px 6px; border-radius: 4px;
+    transition: left .8s cubic-bezier(.4,0,.2,1);
+  }
+
+  /* ── STATS ROW ── */
+  .stats-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+  .stat-item { text-align: center; }
+  .stat-val { font-family: 'Unbounded', sans-serif; font-size: .8rem; font-weight: 600; }
+  .stat-val.green { color: var(--accent); }
+  .stat-val.red   { color: var(--red); }
+  .stat-lbl { font-size: .55rem; color: var(--muted); margin-top: 2px; text-transform: uppercase; letter-spacing: .06em; }
+
+  /* ── BOT CONTROLS ── */
+  .bot-controls { display: flex; gap: 8px; }
+  .ctrl-btn {
+    flex: 1; padding: 10px 0; border-radius: 10px;
+    border: none; font-family: 'DM Mono', monospace;
+    font-size: .7rem; cursor: pointer; transition: all .15s;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .ctrl-btn:active { transform: scale(.96); }
+  .ctrl-start { background: var(--accent); color: #000; font-weight: 700; }
+  .ctrl-stop  { background: rgba(255,71,87,.12); color: var(--red); border: 1px solid rgba(255,71,87,.25); }
+  .ctrl-pause { background: rgba(255,211,42,.1); color: var(--yellow); border: 1px solid rgba(255,211,42,.2); }
+  .ctrl-stat  { background: rgba(61,158,255,.1); color: var(--blue); border: 1px solid rgba(61,158,255,.2); }
+
+  /* ── TRADE HISTORY ── */
+  .trade-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 0; border-bottom: 1px solid rgba(30,45,61,.6);
+  }
+  .trade-item:last-child { border-bottom: none; }
+  .trade-left { display: flex; align-items: center; gap: 10px; }
+  .trade-side {
+    width: 32px; height: 32px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: .7rem; font-weight: 700;
+  }
+  .trade-side.buy  { background: rgba(0,229,160,.1); color: var(--accent); }
+  .trade-side.sell { background: rgba(255,71,87,.1);  color: var(--red); }
+  .trade-price { font-size: .8rem; }
+  .trade-time  { font-size: .6rem; color: var(--muted); margin-top: 2px; }
+  .trade-pnl   { font-family: 'Unbounded', sans-serif; font-size: .8rem; font-weight: 600; color: var(--accent); }
+
+  /* ── SETTINGS ── */
+  .settings-group { margin-bottom: 20px; }
+  .settings-title {
+    font-size: .6rem; letter-spacing: .15em; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 10px; padding-left: 4px;
+  }
+  .setting-item {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 14px; padding: 14px 16px;
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .setting-label { font-size: .8rem; }
+  .setting-sub   { font-size: .6rem; color: var(--muted); margin-top: 2px; }
+  .setting-val   { font-family: 'Unbounded', sans-serif; font-size: .8rem; color: var(--accent); }
+  .setting-input {
+    background: transparent; border: none; outline: none;
+    font-family: 'Unbounded', sans-serif; font-size: .8rem;
+    color: var(--accent); text-align: right; width: 100px;
+  }
+
+  /* ── SAVE BTN ── */
+  .save-btn {
+    width: 100%; padding: 16px;
+    background: var(--accent); color: #000;
+    border: none; border-radius: 14px;
+    font-family: 'Unbounded', sans-serif;
+    font-size: .85rem; font-weight: 700;
+    cursor: pointer; margin-top: 8px;
+    transition: all .15s;
+  }
+  .save-btn:active { transform: scale(.98); opacity: .9; }
+
+  /* ── BOTTOM NAV ── */
+  .bottom-nav {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: rgba(10,14,20,.95);
+    backdrop-filter: blur(20px);
+    border-top: 1px solid var(--border);
+    display: flex; padding: 10px 16px 24px;
+    gap: 4px; z-index: 100;
+  }
+  .nav-item {
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; gap: 4px;
+    padding: 8px 0; border-radius: 10px;
+    cursor: pointer; transition: all .2s;
+    color: var(--muted); font-size: .55rem;
+    letter-spacing: .05em; text-transform: uppercase;
+  }
+  .nav-item.active { color: var(--accent); }
+  .nav-icon { font-size: 1.3rem; }
+
+  /* ── TOAST ── */
+  .toast {
+    position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: var(--card); border: 1px solid var(--accent);
+    color: var(--accent); padding: 10px 20px; border-radius: 100px;
+    font-size: .75rem; opacity: 0; transition: all .3s; z-index: 200;
+    white-space: nowrap;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-logo"><span class="red">Twins</span><span>Trading</span></div>
+  <div class="live-badge"><div class="live-dot"></div> LIVE</div>
+</div>
+
+<div class="wrap">
+
+  <!-- BALANCE -->
+  <div class="balance-card">
+    <div class="bal-label">Общий баланс</div>
+    <div class="bal-amount" id="total-bal">$2,000.00 <span>USDT</span></div>
+    <div class="bal-row">
+      <div class="bal-item">
+        <div class="bal-item-val" id="pnl-val">+$0.00</div>
+        <div class="bal-item-label">Доход</div>
+      </div>
+      <div class="bal-item">
+        <div class="bal-item-val blue" id="trades-val">0</div>
+        <div class="bal-item-label">Сделок</div>
+      </div>
+      <div class="bal-item">
+        <div class="bal-item-val" id="orders-val">0</div>
+        <div class="bal-item-label">Ордеров</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TABS -->
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('bot')">Бот</div>
+    <div class="tab" onclick="switchTab('history')">История</div>
+    <div class="tab" onclick="switchTab('settings')">Настройки</div>
+  </div>
+
+  <!-- BOT SECTION -->
+  <div class="section active" id="tab-bot">
+    <div class="bot-card">
+      <div class="bot-card-top">
+        <div class="bot-info">
+          <div class="bot-icon">₿</div>
+          <div>
+            <div class="bot-name">BTCUSDT</div>
+            <div class="bot-pair">Grid · SPOT · x1</div>
+          </div>
+        </div>
+        <div class="status-chip waiting" id="status-chip">Ожидание</div>
+      </div>
+
+      <!-- Grid visualizer -->
+      <div class="grid-vis">
+        <div class="gv-fill" id="gv-fill" style="width:50%"></div>
+        <div class="gv-cursor" id="gv-cursor" style="left:50%"></div>
+        <div class="gv-price" id="gv-price" style="left:50%">$0</div>
+        <div class="gv-labels">
+          <span id="gv-lower">$90,000</span>
+          <span id="gv-upper">$110,000</span>
+        </div>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat-item">
+          <div class="stat-val green" id="stat-pnl">+$0.00</div>
+          <div class="stat-lbl">PnL</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-val" id="stat-price">$—</div>
+          <div class="stat-lbl">Цена BTC</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-val" id="stat-uptime">0s</div>
+          <div class="stat-lbl">Аптайм</div>
+        </div>
+      </div>
+
+      <div class="bot-controls">
+        <button class="ctrl-btn ctrl-start" onclick="startBot()">▶ Старт</button>
+        <button class="ctrl-btn ctrl-pause" onclick="pauseBot()">⏸ Пауза</button>
+        <button class="ctrl-btn ctrl-stop"  onclick="stopBot()">■ Стоп</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HISTORY SECTION -->
+  <div class="section" id="tab-history">
+    <div class="bot-card">
+      <div id="history-list">
+        <div style="text-align:center; color:var(--muted); padding:30px 0; font-size:.75rem;">
+          Сделок пока нет.<br>Запусти бота чтобы начать торговлю.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETTINGS SECTION -->
+  <div class="section" id="tab-settings">
+    <div class="settings-group">
+      <div class="settings-title">Параметры сетки</div>
+      <div class="setting-item">
+        <div><div class="setting-label">Нижняя граница</div><div class="setting-sub">Минимальная цена сетки</div></div>
+        <input class="setting-input" id="s-lower" type="number" value="90000">
+      </div>
+      <div class="setting-item">
+        <div><div class="setting-label">Верхняя граница</div><div class="setting-sub">Максимальная цена сетки</div></div>
+        <input class="setting-input" id="s-upper" type="number" value="110000">
+      </div>
+      <div class="setting-item">
+        <div><div class="setting-label">Количество уровней</div><div class="setting-sub">Чем больше — чаще сделки</div></div>
+        <input class="setting-input" id="s-levels" type="number" value="20">
+      </div>
+      <div class="setting-item">
+        <div><div class="setting-label">Бюджет (USDT)</div><div class="setting-sub">Депозит для торговли</div></div>
+        <input class="setting-input" id="s-budget" type="number" value="2000">
+      </div>
+    </div>
+    <div class="settings-group">
+      <div class="settings-title">Риск-менеджмент</div>
+      <div class="setting-item">
+        <div><div class="setting-label">Стоп-лосс</div><div class="setting-sub">% ниже нижней границы</div></div>
+        <input class="setting-input" id="s-sl" type="number" value="5" step="0.5">
+      </div>
+      <div class="setting-item">
+        <div><div class="setting-label">Тейк-профит</div><div class="setting-sub">% выше верхней границы</div></div>
+        <input class="setting-input" id="s-tp" type="number" value="10" step="0.5">
+      </div>
+    </div>
+    <div class="settings-group">
+      <div class="settings-title">Режим торговли</div>
+      <div class="setting-item" onclick="toggleMode()" style="cursor:pointer">
+        <div><div class="setting-label">Тип рынка</div><div class="setting-sub">Спот или фьючерсы</div></div>
+        <div class="setting-val" id="s-mode">SPOT</div>
+      </div>
+    </div>
+    <button class="save-btn" onclick="saveSettings()">Сохранить настройки</button>
+  </div>
+
+</div>
+
+<!-- BOTTOM NAV -->
+<div class="bottom-nav">
+  <div class="nav-item active" onclick="switchNav('bot', this)">
+    <div class="nav-icon">📊</div>Бот
+  </div>
+  <div class="nav-item" onclick="switchNav('history', this)">
+    <div class="nav-icon">📋</div>История
+  </div>
+  <div class="nav-item" onclick="switchNav('settings', this)">
+    <div class="nav-icon">⚙️</div>Настройки
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ── TELEGRAM WEB APP INIT ──────────────────────────────
+const tg = window.Telegram?.WebApp;
+if (tg) { tg.expand(); tg.setHeaderColor('#0a0e14'); }
+
+// ── STATE ─────────────────────────────────────────────
+let state = {
+  running: false,
+  paused: false,
+  price: 103500,
+  pnl: 0,
+  trades: 0,
+  orders: 0,
+  uptime: 0,
+  lower: 90000,
+  upper: 110000,
+  levels: 20,
+  budget: 2000,
+  mode: 'SPOT',
+  history: [],
+  startTime: null,
+};
+
+// ── TABS ──────────────────────────────────────────────
+function switchTab(tab) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.add('active');
+  event.target.classList.add('active');
+}
+
+function switchNav(tab, el) {
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  el.classList.add('active');
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.add('active');
+  const tabs = document.querySelectorAll('.tab');
+  const map = { bot: 0, history: 1, settings: 2 };
+  if (tabs[map[tab]]) tabs[map[tab]].classList.add('active');
+}
+
+// ── BOT CONTROLS ──────────────────────────────────────
+function startBot() {
+  if (state.running && !state.paused) return;
+  state.running = true;
+  state.paused  = false;
+  state.startTime = state.startTime || Date.now();
+  updateStatus('running', '🟢 Активен');
+  showToast('✅ Бот запущен!');
+  if (tg) tg.HapticFeedback?.impactOccurred('medium');
+}
+
+function pauseBot() {
+  if (!state.running) return;
+  state.paused = !state.paused;
+  if (state.paused) {
+    updateStatus('waiting', '⏸ Пауза');
+    showToast('⏸ Бот на паузе');
+  } else {
+    updateStatus('running', '🟢 Активен');
+    showToast('▶️ Продолжаю торговлю');
+  }
+}
+
+function stopBot() {
+  state.running = false;
+  state.paused  = false;
+  updateStatus('stopped', '⏹ Остановлен');
+  showToast('⏹ Бот остановлен');
+  if (tg) tg.HapticFeedback?.impactOccurred('heavy');
+}
+
+function updateStatus(type, text) {
+  const chip = document.getElementById('status-chip');
+  chip.className = 'status-chip ' + type;
+  chip.textContent = text;
+}
+
+// ── SETTINGS ──────────────────────────────────────────
+function toggleMode() {
+  state.mode = state.mode === 'SPOT' ? 'LINEAR' : 'SPOT';
+  document.getElementById('s-mode').textContent = state.mode;
+}
+
+function saveSettings() {
+  state.lower  = +document.getElementById('s-lower').value;
+  state.upper  = +document.getElementById('s-upper').value;
+  state.levels = +document.getElementById('s-levels').value;
+  state.budget = +document.getElementById('s-budget').value;
+
+  document.getElementById('gv-lower').textContent = '$' + state.lower.toLocaleString();
+  document.getElementById('gv-upper').textContent = '$' + state.upper.toLocaleString();
+
+  showToast('✅ Настройки сохранены');
+  if (tg) tg.HapticFeedback?.notificationOccurred('success');
+}
+
+// ── RENDER ────────────────────────────────────────────
+function render() {
+  // Симуляция цены
+  if (state.running && !state.paused) {
+    state.price += (Math.random() - 0.49) * 150;
+    state.price  = Math.round(state.price * 10) / 10;
+    state.uptime = Math.floor((Date.now() - state.startTime) / 1000);
+
+    // Симуляция сделок
+    if (Math.random() < 0.03) {
+      const pnl = (state.upper - state.lower) / state.levels * (state.budget / state.levels / state.price);
+      state.pnl    += pnl;
+      state.trades++;
+      const side = Math.random() > .5 ? 'buy' : 'sell';
+      addTrade(side, state.price, pnl);
+    }
+    state.orders = Math.floor(state.levels * .8);
+  }
+
+  // Обновляем UI
+  const pct = Math.max(0, Math.min(1, (state.price - state.lower) / (state.upper - state.lower)));
+
+  document.getElementById('gv-fill').style.width    = (pct * 100) + '%';
+  document.getElementById('gv-cursor').style.left   = (pct * 100) + '%';
+  document.getElementById('gv-price').style.left    = (pct * 100) + '%';
+  document.getElementById('gv-price').textContent   = '$' + state.price.toLocaleString();
+  document.getElementById('stat-price').textContent = '$' + state.price.toLocaleString();
+  document.getElementById('stat-pnl').textContent   = '+$' + state.pnl.toFixed(4);
+  document.getElementById('pnl-val').textContent    = '+$' + state.pnl.toFixed(2);
+  document.getElementById('trades-val').textContent = state.trades;
+  document.getElementById('orders-val').textContent = state.orders;
+
+  // Аптайм
+  if (state.startTime && state.running) {
+    const u = state.uptime;
+    const h = Math.floor(u/3600), m = Math.floor((u%3600)/60), s = u%60;
+    document.getElementById('stat-uptime').textContent =
+      h ? `${h}h${m}m` : m ? `${m}m${s}s` : `${s}s`;
+  }
+}
+
+// ── ИСТОРИЯ ───────────────────────────────────────────
+function addTrade(side, price, pnl) {
+  state.history.unshift({ side, price, pnl, time: new Date() });
+  if (state.history.length > 50) state.history.pop();
+  renderHistory();
+}
+
+function renderHistory() {
+  const list = document.getElementById('history-list');
+  if (!state.history.length) return;
+  list.innerHTML = state.history.slice(0, 20).map(t => `
+    <div class="trade-item">
+      <div class="trade-left">
+        <div class="trade-side ${t.side}">${t.side === 'buy' ? 'B' : 'S'}</div>
+        <div>
+          <div class="trade-price">$${t.price.toLocaleString()}</div>
+          <div class="trade-time">${t.time.toTimeString().split(' ')[0]}</div>
+        </div>
+      </div>
+      <div class="trade-pnl">+$${t.pnl.toFixed(4)}</div>
+    </div>
+  `).join('');
+}
+
+// ── TOAST ─────────────────────────────────────────────
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+// ── LOOP ──────────────────────────────────────────────
+setInterval(render, 1000);
+render();
+</script>
+</body>
+</html>

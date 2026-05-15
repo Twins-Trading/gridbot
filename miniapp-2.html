@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>TwinsTrading Bot</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Unbounded:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:      #080c10;
+    --card:    #0e1520;
+    --border:  #1a2840;
+    --accent:  #00e5a0;
+    --blue:    #3d9eff;
+    --red:     #ff4560;
+    --yellow:  #ffd32a;
+    --text:    #dce8f5;
+    --muted:   #3d5a7a;
+    --green:   #00e5a0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    min-height: 100vh;
+    padding-bottom: 85px;
+    overflow-x: hidden;
+  }
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background:
+      radial-gradient(ellipse at 20% 20%, rgba(0,229,160,.04) 0%, transparent 50%),
+      radial-gradient(ellipse at 80% 80%, rgba(61,158,255,.04) 0%, transparent 50%);
+    pointer-events: none; z-index: 0;
+  }
+  .wrap { position: relative; z-index: 1; padding: 0 14px; }
+
+  /* HEADER */
+  header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 18px 14px 10px; position: relative; z-index: 1;
+  }
+  .logo { font-family: 'Unbounded', sans-serif; font-size: .95rem; font-weight: 800; }
+  .logo .r { color: var(--red); }
+  .logo .g { color: var(--accent); }
+  .live {
+    display: flex; align-items: center; gap: 6px;
+    background: rgba(0,229,160,.07); border: 1px solid rgba(0,229,160,.2);
+    border-radius: 100px; padding: 5px 12px; font-size: .62rem; color: var(--accent);
+  }
+  .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: blink 1.4s infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.2} }
+
+  /* BALANCE CARD */
+  .bal-card {
+    background: linear-gradient(135deg, #0c1c2e, #080e18);
+    border: 1px solid var(--border); border-radius: 20px;
+    padding: 22px 18px 18px; margin-bottom: 14px; position: relative; overflow: hidden;
+  }
+  .bal-card::after {
+    content: ''; position: absolute; top: -60px; right: -60px;
+    width: 180px; height: 180px;
+    background: radial-gradient(circle, rgba(0,229,160,.06) 0%, transparent 70%);
+    border-radius: 50%;
+  }
+  .bal-label { font-size: .58rem; letter-spacing: .15em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+  .bal-amount { font-family: 'Unbounded', sans-serif; font-size: 2rem; font-weight: 800; letter-spacing: -2px; color: #fff; }
+  .bal-amount span { font-size: .9rem; color: var(--muted); font-weight: 400; margin-left: 6px; }
+  .bal-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 18px; }
+  .bal-item { background: rgba(255,255,255,.04); border-radius: 10px; padding: 10px 8px; text-align: center; }
+  .bal-val { font-family: 'Unbounded', sans-serif; font-size: .78rem; font-weight: 600; color: var(--accent); margin-bottom: 3px; }
+  .bal-val.blue { color: var(--blue); }
+  .bal-val.muted { color: var(--text); }
+  .bal-lbl { font-size: .52rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+
+  /* MODE TOGGLE */
+  .mode-toggle {
+    display: flex; background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 4px; margin-bottom: 14px; gap: 4px;
+  }
+  .mode-btn {
+    flex: 1; padding: 10px 0; border-radius: 8px; border: none;
+    font-family: 'DM Mono', monospace; font-size: .68rem; cursor: pointer;
+    color: var(--muted); background: transparent; transition: all .2s;
+  }
+  .mode-btn.active {
+    background: var(--accent); color: #000; font-weight: 700;
+  }
+  .mode-btn.active.futures { background: var(--blue); color: #fff; }
+
+  /* LEVERAGE */
+  .leverage-row {
+    display: none; gap: 8px; margin-bottom: 14px;
+  }
+  .leverage-row.show { display: flex; }
+  .lev-btn {
+    flex: 1; padding: 8px 0; border-radius: 8px; border: 1px solid var(--border);
+    font-family: 'DM Mono', monospace; font-size: .7rem; cursor: pointer;
+    color: var(--muted); background: transparent; transition: all .2s;
+  }
+  .lev-btn.active { border-color: var(--blue); color: var(--blue); background: rgba(61,158,255,.1); }
+
+  /* TABS */
+  .tabs {
+    display: flex; gap: 4px; margin-bottom: 14px;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 4px;
+  }
+  .tab { flex: 1; text-align: center; padding: 9px 0; border-radius: 8px; font-size: .67rem; color: var(--muted); cursor: pointer; transition: all .2s; }
+  .tab.active { background: rgba(0,229,160,.12); color: var(--accent); }
+
+  .section { display: none; }
+  .section.active { display: block; }
+
+  /* BOT CARD */
+  .bot-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+
+  /* STATUS CHIP */
+  .chip { padding: 4px 10px; border-radius: 100px; font-size: .58rem; font-weight: 700; text-transform: uppercase; }
+  .chip.running { background: rgba(0,229,160,.1); color: var(--accent); border: 1px solid rgba(0,229,160,.25); }
+  .chip.stopped { background: rgba(255,69,96,.1); color: var(--red); border: 1px solid rgba(255,69,96,.25); }
+  .chip.waiting { background: rgba(255,211,42,.1); color: var(--yellow); border: 1px solid rgba(255,211,42,.2); }
+
+  /* GRID VIS */
+  .gv {
+    background: rgba(0,0,0,.3); border-radius: 10px; height: 54px;
+    position: relative; overflow: hidden; margin: 14px 0;
+    border: 1px solid var(--border);
+  }
+  .gv-fill { position: absolute; bottom: 0; left: 0; height: 100%; background: linear-gradient(90deg, rgba(0,229,160,.05), rgba(0,229,160,.15)); transition: width .8s; }
+  .gv-cursor { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); box-shadow: 0 0 8px var(--accent); transition: left .8s; }
+  .gv-price { position: absolute; top: 6px; transform: translateX(-50%); font-size: .6rem; color: var(--accent); background: rgba(0,0,0,.7); padding: 2px 6px; border-radius: 4px; transition: left .8s; }
+  .gv-labels { position: absolute; bottom: 4px; left: 8px; right: 8px; display: flex; justify-content: space-between; font-size: .55rem; color: var(--muted); }
+
+  /* STATS */
+  .stats-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+  .stat { text-align: center; }
+  .stat-val { font-family: 'Unbounded', sans-serif; font-size: .78rem; font-weight: 600; }
+  .stat-val.green { color: var(--accent); }
+  .stat-lbl { font-size: .52rem; color: var(--muted); margin-top: 2px; text-transform: uppercase; letter-spacing: .06em; }
+
+  /* CONTROLS */
+  .controls { display: flex; gap: 8px; }
+  .ctrl {
+    flex: 1; padding: 11px 0; border-radius: 10px; border: none;
+    font-family: 'DM Mono', monospace; font-size: .68rem; cursor: pointer;
+    transition: all .15s; display: flex; align-items: center; justify-content: center; gap: 5px;
+  }
+  .ctrl:active { transform: scale(.96); }
+  .ctrl-start { background: var(--accent); color: #000; font-weight: 700; }
+  .ctrl-stop  { background: rgba(255,69,96,.1); color: var(--red); border: 1px solid rgba(255,69,96,.25); }
+  .ctrl-pause { background: rgba(255,211,42,.08); color: var(--yellow); border: 1px solid rgba(255,211,42,.2); }
+
+  /* ORDERS */
+  .order-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid rgba(26,40,64,.5); }
+  .order-item:last-child { border-bottom: none; }
+  .order-side { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: .65rem; font-weight: 700; }
+  .order-side.buy  { background: rgba(0,229,160,.1); color: var(--accent); }
+  .order-side.sell { background: rgba(255,69,96,.1); color: var(--red); }
+  .order-price { font-size: .78rem; }
+  .order-usdt  { font-size: .65rem; color: var(--muted); margin-top: 2px; }
+  .empty-state { text-align: center; color: var(--muted); padding: 28px 0; font-size: .72rem; line-height: 1.8; }
+
+  /* SETTINGS */
+  .s-group { margin-bottom: 18px; }
+  .s-title { font-size: .58rem; letter-spacing: .15em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; padding-left: 4px; }
+  .s-item { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 13px 14px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .s-label { font-size: .75rem; }
+  .s-sub   { font-size: .58rem; color: var(--muted); margin-top: 2px; }
+  .s-input { background: transparent; border: none; outline: none; font-family: 'Unbounded', sans-serif; font-size: .75rem; color: var(--accent); text-align: right; width: 90px; }
+  .save-btn { width: 100%; padding: 15px; background: var(--accent); color: #000; border: none; border-radius: 12px; font-family: 'Unbounded', sans-serif; font-size: .82rem; font-weight: 700; cursor: pointer; margin-top: 6px; transition: all .15s; }
+  .save-btn:active { transform: scale(.98); }
+
+  /* BOTTOM NAV */
+  .bottom-nav {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: rgba(8,12,16,.96); backdrop-filter: blur(20px);
+    border-top: 1px solid var(--border);
+    display: flex; padding: 8px 14px 22px; gap: 4px; z-index: 100;
+  }
+  .nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 0; border-radius: 8px; cursor: pointer; color: var(--muted); font-size: .52rem; text-transform: uppercase; letter-spacing: .05em; }
+  .nav-item.active { color: var(--accent); }
+  .nav-icon { font-size: 1.2rem; }
+
+  /* TOAST */
+  .toast { position: fixed; bottom: 95px; left: 50%; transform: translateX(-50%) translateY(10px); background: var(--card); border: 1px solid var(--accent); color: var(--accent); padding: 9px 18px; border-radius: 100px; font-size: .72rem; opacity: 0; transition: all .25s; z-index: 200; white-space: nowrap; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ERROR */
+  .api-error { background: rgba(255,69,96,.08); border: 1px solid rgba(255,69,96,.2); border-radius: 10px; padding: 10px 14px; font-size: .65rem; color: var(--red); margin-bottom: 12px; display: none; }
+  .api-error.show { display: block; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo"><span class="r">Twins</span><span class="g">Trading</span></div>
+  <div class="live"><div class="live-dot"></div>LIVE</div>
+</header>
+
+<div class="wrap">
+
+  <div class="api-error" id="api-error">
+    ⚠️ Нет связи с ботом. Убедись что бот запущен на MacBook.
+  </div>
+
+  <!-- BALANCE -->
+  <div class="bal-card">
+    <div class="bal-label">Реальный баланс</div>
+    <div class="bal-amount" id="balance">$0.00 <span>USDT</span></div>
+    <div class="bal-row">
+      <div class="bal-item">
+        <div class="bal-val" id="pnl-val">+$0.00</div>
+        <div class="bal-lbl">PnL</div>
+      </div>
+      <div class="bal-item">
+        <div class="bal-val blue" id="trades-val">0</div>
+        <div class="bal-lbl">Сделок</div>
+      </div>
+      <div class="bal-item">
+        <div class="bal-val muted" id="orders-val">0</div>
+        <div class="bal-lbl">Ордеров</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODE TOGGLE -->
+  <div class="mode-toggle">
+    <button class="mode-btn active" id="btn-spot" onclick="setMode('spot')">₿ Спот</button>
+    <button class="mode-btn futures" id="btn-linear" onclick="setMode('linear')">⚡️ Фьючерсы</button>
+  </div>
+
+  <!-- LEVERAGE (только для фьючерсов) -->
+  <div class="leverage-row" id="lev-row">
+    <button class="lev-btn" onclick="setLev(2)">x2</button>
+    <button class="lev-btn" onclick="setLev(3)">x3</button>
+    <button class="lev-btn active" onclick="setLev(5)">x5</button>
+    <button class="lev-btn" onclick="setLev(10)">x10</button>
+    <button class="lev-btn" onclick="setLev(20)">x20</button>
+  </div>
+
+  <!-- TABS -->
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('bot', this)">Бот</div>
+    <div class="tab" onclick="switchTab('orders', this)">Ордера</div>
+    <div class="tab" onclick="switchTab('settings', this)">Настройки</div>
+  </div>
+
+  <!-- BOT TAB -->
+  <div class="section active" id="tab-bot">
+    <div class="bot-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+        <div>
+          <div style="font-family:'Unbounded',sans-serif;font-size:.85rem;font-weight:600" id="pair-label">BTCUSDT</div>
+          <div style="font-size:.62rem;color:var(--muted);margin-top:2px" id="mode-label">Grid · SPOT · x1</div>
+        </div>
+        <div class="chip waiting" id="status-chip">Ожидание</div>
+      </div>
+      <div class="gv">
+        <div class="gv-fill" id="gv-fill" style="width:50%"></div>
+        <div class="gv-cursor" id="gv-cursor" style="left:50%"></div>
+        <div class="gv-price" id="gv-price" style="left:50%">$0</div>
+        <div class="gv-labels">
+          <span id="gv-lower">$0</span>
+          <span id="gv-upper">$0</span>
+        </div>
+      </div>
+      <div class="stats-row">
+        <div class="stat">
+          <div class="stat-val green" id="stat-pnl">+$0.00</div>
+          <div class="stat-lbl">PnL</div>
+        </div>
+        <div class="stat">
+          <div class="stat-val" id="stat-price">$—</div>
+          <div class="stat-lbl">Цена BTC</div>
+        </div>
+        <div class="stat">
+          <div class="stat-val" id="stat-uptime">0s</div>
+          <div class="stat-lbl">Аптайм</div>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="ctrl ctrl-start" onclick="botAction('start')">▶ Старт</button>
+        <button class="ctrl ctrl-pause" onclick="botAction('pause')">⏸ Пауза</button>
+        <button class="ctrl ctrl-stop"  onclick="botAction('stop')">■ Стоп</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ORDERS TAB -->
+  <div class="section" id="tab-orders">
+    <div class="bot-card">
+      <div id="orders-list">
+        <div class="empty-state">Ордеров нет.<br>Запусти бота чтобы начать.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETTINGS TAB -->
+  <div class="section" id="tab-settings">
+    <div class="s-group">
+      <div class="s-title">Параметры сетки</div>
+      <div class="s-item">
+        <div><div class="s-label">Нижняя граница</div><div class="s-sub">Минимальная цена ($)</div></div>
+        <input class="s-input" id="s-lower" type="number">
+      </div>
+      <div class="s-item">
+        <div><div class="s-label">Верхняя граница</div><div class="s-sub">Максимальная цена ($)</div></div>
+        <input class="s-input" id="s-upper" type="number">
+      </div>
+      <div class="s-item">
+        <div><div class="s-label">Уровней</div><div class="s-sub">Чем больше — чаще сделки</div></div>
+        <input class="s-input" id="s-levels" type="number">
+      </div>
+      <div class="s-item">
+        <div><div class="s-label">Бюджет (USDT)</div><div class="s-sub">Депозит для торговли</div></div>
+        <input class="s-input" id="s-budget" type="number">
+      </div>
+    </div>
+    <div class="s-group">
+      <div class="s-title">Риск-менеджмент</div>
+      <div class="s-item">
+        <div><div class="s-label">Стоп-лосс (%)</div><div class="s-sub">Ниже нижней границы</div></div>
+        <input class="s-input" id="s-sl" type="number" step="0.5">
+      </div>
+      <div class="s-item">
+        <div><div class="s-label">Тейк-профит (%)</div><div class="s-sub">Выше верхней границы</div></div>
+        <input class="s-input" id="s-tp" type="number" step="0.5">
+      </div>
+    </div>
+    <button class="save-btn" onclick="saveSettings()">Сохранить и применить</button>
+  </div>
+
+</div>
+
+<!-- BOTTOM NAV -->
+<div class="bottom-nav">
+  <div class="nav-item active" onclick="switchNav('bot', this)">
+    <div class="nav-icon">📊</div>Бот
+  </div>
+  <div class="nav-item" onclick="switchNav('orders', this)">
+    <div class="nav-icon">📋</div>Ордера
+  </div>
+  <div class="nav-item" onclick="switchNav('settings', this)">
+    <div class="nav-icon">⚙️</div>Настройки
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const tg = window.Telegram?.WebApp;
+if (tg) { tg.expand(); tg.setHeaderColor?.('#080c10'); }
+
+// ── API URL ────────────────────────────────────────────────
+// Замени на IP твоего MacBook если нужно
+const API = 'http://localhost:8080';
+
+let currentMode = 'spot';
+let currentLev  = 5;
+let state = {};
+let paused = false;
+
+// ── TABS ──────────────────────────────────────────────────
+function switchTab(tab, el) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.add('active');
+  el.classList.add('active');
+}
+
+function switchNav(tab, el) {
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  el.classList.add('active');
+  const map = { bot: 0, orders: 1, settings: 2 };
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach((t, i) => { if (i === map[tab]) t.classList.add('active'); });
+  document.getElementById('tab-' + tab).classList.add('active');
+}
+
+// ── MODE ──────────────────────────────────────────────────
+function setMode(mode) {
+  currentMode = mode;
+  document.getElementById('btn-spot').classList.toggle('active', mode === 'spot');
+  document.getElementById('btn-linear').classList.toggle('active', mode === 'linear');
+  document.getElementById('lev-row').classList.toggle('show', mode === 'linear');
+  updateModeLabel();
+}
+
+function setLev(lev) {
+  currentLev = lev;
+  document.querySelectorAll('.lev-btn').forEach(b => {
+    b.classList.toggle('active', b.textContent === 'x' + lev);
+  });
+  updateModeLabel();
+}
+
+function updateModeLabel() {
+  const lev = currentMode === 'linear' ? ` · x${currentLev}` : '';
+  document.getElementById('mode-label').textContent = `Grid · ${currentMode.toUpperCase()}${lev}`;
+}
+
+// ── BOT ACTIONS ───────────────────────────────────────────
+async function botAction(action) {
+  if (action === 'pause') {
+    paused = !paused;
+    showToast(paused ? '⏸ Пауза' : '▶️ Продолжаю');
+    return;
+  }
+
+  try {
+    const body = { action };
+    if (action === 'start') {
+      body.mode     = currentMode;
+      body.leverage = currentLev;
+    }
+    const r = await fetch(API + '/action', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await r.json();
+    showToast(data.message || (action === 'start' ? '✅ Запущен!' : '⏹ Остановлен'));
+    if (tg) tg.HapticFeedback?.impactOccurred(action === 'start' ? 'medium' : 'heavy');
+  } catch (e) {
+    showToast('⚠️ Нет связи с ботом');
+  }
+}
+
+// ── SETTINGS ─────────────────────────────────────────────
+async function saveSettings() {
+  const body = {
+    action:   'update_settings',
+    lower:    +document.getElementById('s-lower').value,
+    upper:    +document.getElementById('s-upper').value,
+    levels:   +document.getElementById('s-levels').value,
+    budget:   +document.getElementById('s-budget').value,
+    sl:       +document.getElementById('s-sl').value,
+    tp:       +document.getElementById('s-tp').value,
+    mode:     currentMode,
+    leverage: currentLev,
+  };
+  try {
+    await fetch(API + '/action', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    showToast('✅ Настройки сохранены!');
+    if (tg) tg.HapticFeedback?.notificationOccurred('success');
+  } catch (e) {
+    showToast('⚠️ Нет связи с ботом');
+  }
+}
+
+// ── FETCH STATUS ─────────────────────────────────────────
+async function fetchStatus() {
+  try {
+    const r = await fetch(API + '/status', { signal: AbortSignal.timeout(3000) });
+    state = await r.json();
+    document.getElementById('api-error').classList.remove('show');
+    renderStatus();
+  } catch (e) {
+    document.getElementById('api-error').classList.add('show');
+  }
+}
+
+async function fetchOrders() {
+  try {
+    const r = await fetch(API + '/orders', { signal: AbortSignal.timeout(3000) });
+    const orders = await r.json();
+    renderOrders(orders);
+  } catch (e) {}
+}
+
+// ── RENDER ────────────────────────────────────────────────
+function renderStatus() {
+  const s = state;
+  const price = s.price || 0;
+  const lower = s.lower || 0;
+  const upper = s.upper || 1;
+
+  // Balance
+  document.getElementById('balance').innerHTML = `$${(s.balance||0).toLocaleString('ru', {minimumFractionDigits:2, maximumFractionDigits:2})} <span>USDT</span>`;
+  document.getElementById('pnl-val').textContent    = '+$' + (s.pnl||0).toFixed(4);
+  document.getElementById('trades-val').textContent = s.trades || 0;
+  document.getElementById('orders-val').textContent = s.orders || 0;
+
+  // Grid vis
+  const pct = Math.max(0, Math.min(1, (price - lower) / (upper - lower)));
+  document.getElementById('gv-fill').style.width   = (pct * 100) + '%';
+  document.getElementById('gv-cursor').style.left  = (pct * 100) + '%';
+  document.getElementById('gv-price').style.left   = (pct * 100) + '%';
+  document.getElementById('gv-price').textContent  = '$' + price.toLocaleString();
+  document.getElementById('gv-lower').textContent  = '$' + (lower||0).toLocaleString();
+  document.getElementById('gv-upper').textContent  = '$' + (upper||0).toLocaleString();
+
+  // Stats
+  document.getElementById('stat-pnl').textContent   = '+$' + (s.pnl||0).toFixed(4);
+  document.getElementById('stat-price').textContent = '$' + price.toLocaleString();
+
+  // Uptime
+  const u = s.uptime || 0;
+  const h = Math.floor(u/3600), m = Math.floor((u%3600)/60), sec = u%60;
+  document.getElementById('stat-uptime').textContent = h ? `${h}h${m}m` : m ? `${m}m${sec}s` : `${sec}s`;
+
+  // Status chip
+  const chip = document.getElementById('status-chip');
+  if (s.running) {
+    chip.className = 'chip running'; chip.textContent = '🟢 Активен';
+  } else {
+    chip.className = 'chip stopped'; chip.textContent = '⏹ Остановлен';
+  }
+
+  // Mode
+  if (s.mode) {
+    setMode(s.mode);
+    if (s.leverage) setLev(s.leverage);
+  }
+
+  // Settings inputs
+  document.getElementById('s-lower').value  = s.lower  || '';
+  document.getElementById('s-upper').value  = s.upper  || '';
+  document.getElementById('s-levels').value = s.levels || '';
+  document.getElementById('s-budget').value = s.budget || '';
+  document.getElementById('s-sl').value     = (s.sl_pct || 5);
+  document.getElementById('s-tp').value     = (s.tp_pct || 10);
+}
+
+function renderOrders(orders) {
+  const list = document.getElementById('orders-list');
+  if (!orders || !orders.length) {
+    list.innerHTML = '<div class="empty-state">Ордеров нет.<br>Запусти бота чтобы начать.</div>';
+    return;
+  }
+  list.innerHTML = orders.map(o => `
+    <div class="order-item">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="order-side ${o.side.toLowerCase()}">${o.side === 'Buy' ? 'B' : 'S'}</div>
+        <div>
+          <div class="order-price">$${o.price.toLocaleString()}</div>
+          <div class="order-usdt">$${o.usdt} USDT</div>
+        </div>
+      </div>
+      <div style="font-size:.62rem;color:${o.side==='Buy'?'var(--accent)':'var(--red)'}">
+        ${o.side === 'Buy' ? 'Покупка' : 'Продажа'}
+      </div>
+    </div>
+  `).join('');
+}
+
+// ── TOAST ─────────────────────────────────────────────────
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+// ── INIT ──────────────────────────────────────────────────
+fetchStatus();
+fetchOrders();
+setInterval(fetchStatus, 3000);
+setInterval(fetchOrders, 5000);
+</script>
+</body>
+</html>
